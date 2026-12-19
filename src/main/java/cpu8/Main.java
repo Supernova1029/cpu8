@@ -8,6 +8,9 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
+import java.util.Map;
+import java.util.Set;
+import java.util.TreeSet;
 
 /** The cpu8 command: run, step through or list an assembly program. */
 public final class Main {
@@ -23,7 +26,7 @@ public final class Main {
 
     private final PrintStream out;
 
-    private Main(PrintStream out) {
+    Main(PrintStream out) {
         this.out = out;
     }
 
@@ -71,23 +74,32 @@ public final class Main {
 
     /* ---------------- step ---------------- */
 
-    private void step(Program program, BufferedReader in) throws IOException {
+    void step(Program program, BufferedReader in) throws IOException {
         Cpu cpu = new Cpu();
         cpu.load(program.code());
-        out.println("Enter: next instruction   r: run to the end   m: memory   q: quit");
+        out.println("Enter: next instruction   c: continue to a breakpoint   r: run to the end");
+        out.println("b <label or address>: set or remove a breakpoint   b: list them   m: memory   q: quit");
         out.println();
         out.println(cpu.describe());
 
+        Set<Integer> breakpoints = new TreeSet<>();
         int shown = 0; // how much of the output is already printed
         while (!cpu.halted()) {
             out.print(String.format("%02X  %-22s %s  > ", cpu.pc(),
                     Disassembler.instructionAt(cpu::memory, cpu.pc()), sourceOf(program, cpu.pc())));
             out.flush();
             String command = in.readLine();
-            if (command == null || command.trim().equalsIgnoreCase("q")) return;
+            if (command == null) return;
+            command = command.trim();
+            if (command.equalsIgnoreCase("q")) return;
 
-            switch (command.trim().toLowerCase()) {
+            if (command.equalsIgnoreCase("b") || command.regionMatches(true, 0, "b ", 0, 2)) {
+                breakpoint(program, command.substring(1).trim(), breakpoints);
+                continue;
+            }
+            switch (command.toLowerCase()) {
                 case "r" -> cpu.run(MAX_STEPS);
+                case "c" -> continueToBreakpoint(cpu, program, breakpoints);
                 case "m" -> {
                     memory(cpu);
                     continue;
@@ -102,6 +114,68 @@ public final class Main {
             out.println(cpu.describe());
         }
         out.println("Halted after " + cpu.steps() + " instructions.");
+    }
+
+    /** Runs at least one instruction, then stops at the next breakpoint or at HLT. */
+    private void continueToBreakpoint(Cpu cpu, Program program, Set<Integer> breakpoints) {
+        long limit = cpu.steps() + MAX_STEPS;
+        do cpu.step(); while (!cpu.halted() && !breakpoints.contains(cpu.pc()) && cpu.steps() < limit);
+
+        if (cpu.halted()) return;
+        if (breakpoints.contains(cpu.pc())) out.println("Stopped at the breakpoint at " + name(cpu.pc(), program) + ".");
+        else out.println("Stopped after " + MAX_STEPS + " instructions without reaching a breakpoint or HLT.");
+    }
+
+    /** Handles "b": lists the breakpoints, or sets or removes one at a label or address. */
+    private void breakpoint(Program program, String target, Set<Integer> breakpoints) {
+        if (target.isEmpty()) {
+            if (breakpoints.isEmpty()) {
+                out.println("No breakpoints. Set one with b <label or address>.");
+            } else {
+                out.println("Breakpoints: " + String.join(", ",
+                        breakpoints.stream().map(a -> name(a, program)).toList()));
+            }
+            return;
+        }
+        Integer address = program.labels().get(target);
+        if (address == null) address = parseAddress(target);
+        if (address == null) {
+            out.println(Character.isDigit(target.charAt(0))
+                    ? "Addresses go from 0x00 to 0xFF."
+                    : "There is no label called '" + target + "'. Use a label name or an address such as 0x0A.");
+            return;
+        }
+        if (program.lineAt(address) == 0 || program.isData(address)) {
+            out.println(String.format("No instruction starts at %02X.", address));
+            return;
+        }
+        if (breakpoints.remove(address)) {
+            out.println("Breakpoint removed at " + name(address, program) + ".");
+        } else {
+            breakpoints.add(address);
+            out.println("Breakpoint set at " + name(address, program) + ".");
+        }
+    }
+
+    /** "05 (loop)" if a label points at the address, otherwise "05". */
+    private static String name(int address, Program program) {
+        String text = String.format("%02X", address);
+        for (Map.Entry<String, Integer> label : program.labels().entrySet()) {
+            if (label.getValue() == address) return text + " (" + label.getKey() + ")";
+        }
+        return text;
+    }
+
+    /** A decimal or 0x hex address from 0 to 255, or null. */
+    private static Integer parseAddress(String text) {
+        try {
+            int value = text.regionMatches(true, 0, "0x", 0, 2)
+                    ? Integer.parseInt(text.substring(2), 16)
+                    : Integer.parseInt(text);
+            return value >= 0 && value < Cpu.MEMORY_SIZE ? value : null;
+        } catch (NumberFormatException e) {
+            return null;
+        }
     }
 
     private static String sourceOf(Program program, int address) {
