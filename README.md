@@ -34,10 +34,37 @@ java -jar target/cpu8.jar run examples/hello.asm
 | Command | What it does |
 |---|---|
 | `cpu8 run <file.asm>` | Runs the program, then shows the registers |
-| `cpu8 step <file.asm>` | Runs one instruction each time you press Enter. `r` runs to the end, `m` shows memory, `q` quits |
+| `cpu8 step <file.asm>` | Runs one instruction each time you press Enter. See [the debugger](#the-debugger) |
 | `cpu8 asm <file.asm>` | Shows the machine code next to each source line |
 
 `mvn test` runs the tests.
+
+## The debugger
+
+`cpu8 step` stops before every instruction and waits for a command:
+
+| Command | What it does |
+|---|---|
+| Enter | runs the next instruction |
+| `b loop` or `b 0x06` | sets a breakpoint at a label or address, or removes it if there is one |
+| `b` | lists the breakpoints |
+| `c` | runs until the next breakpoint, or to the end |
+| `r` | runs to the end, ignoring breakpoints |
+| `m` | shows the memory |
+| `q` | quits |
+
+```
+$ java -jar target/cpu8.jar step examples/countdown.asm
+00  MOV A, #10             (line 3: MOV A, #10)  > b loop
+Breakpoint set at 06 (loop).
+00  MOV A, #10             (line 3: MOV A, #10)  > c
+Stopped at the breakpoint at 06 (loop).
+A=0A B=00 C=20 D=00  SP=FF  flags: z c n
+06  OUT A                  (line 5: loop:   OUT A               ; print A as a number)  > c
+Stopped at the breakpoint at 06 (loop).
+output: 10 
+A=09 B=00 C=20 D=00  SP=FF  flags: z c n
+```
 
 ## The CPU
 
