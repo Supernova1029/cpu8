@@ -217,4 +217,34 @@ class CpuTest {
     void loadRejectsAProgramThatIsTooBig() {
         assertThrows(IllegalArgumentException.class, () -> new Cpu().load(new int[257]));
     }
+
+    @Test
+    void inReadsOneCharacterAtATime() {
+        Cpu cpu = new Cpu();
+        cpu.load(Assembler.assemble("IN A\nIN B\nHLT").code());
+        cpu.setInput("hi");
+        cpu.run(100);
+        assertEquals('h', cpu.register(A));
+        assertEquals('i', cpu.register(B));
+        assertFalse(cpu.carry());
+    }
+
+    @Test
+    void inSetsCarryAndGivesZeroAtTheEndOfTheInput() {
+        Cpu cpu = new Cpu();
+        cpu.load(Assembler.assemble("MOV A, #9\nIN A\nHLT").code());
+        cpu.run(100); // no input was set
+        assertEquals(0, cpu.register(A));
+        assertTrue(cpu.carry());
+        assertTrue(cpu.zero());
+    }
+
+    @Test
+    void inputIsKeptWhenAProgramIsLoaded() {
+        Cpu cpu = new Cpu();
+        cpu.setInput("x");
+        cpu.load(Assembler.assemble("IN A\nHLT").code());
+        cpu.run(100);
+        assertEquals('x', cpu.register(A));
+    }
 }

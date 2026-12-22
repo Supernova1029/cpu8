@@ -33,11 +33,22 @@ java -jar target/cpu8.jar run examples/hello.asm
 
 | Command | What it does |
 |---|---|
-| `cpu8 run <file.asm>` | Runs the program, then shows the registers |
+| `cpu8 run <file.asm>` | Runs the program, then shows the registers. `IN` reads what you type, or what is piped in |
 | `cpu8 step <file.asm>` | Runs one instruction each time you press Enter. See [the debugger](#the-debugger) |
 | `cpu8 asm <file.asm>` | Shows the machine code next to each source line |
 
 `mvn test` runs the tests.
+
+## Input
+
+`IN reg` reads one character of input into a register. When there is no more input, the register gets 0 and the `C` flag is set, so a program can read until the end with `IN A` then `JC done`.
+
+```
+$ echo Ada | java -jar target/cpu8.jar run examples/greet.asm
+What is your name? Hello, Ada!
+```
+
+Without a pipe, `cpu8 run` waits for you to type a line. What the program printed so far shows up first, so a question appears before the program waits for its answer. In `cpu8 step`, the debugger asks you for a line each time the program needs more input, and an empty line ends the input.
 
 ## The debugger
 
@@ -131,6 +142,7 @@ Numbers can be decimal, hex (`0x`), binary (`0b`) or a character (`'a'`, `'\n'`)
 | `RET` | `53` | pops the return address and jumps back | |
 | `OUT reg` | `60` | prints the register as a number | |
 | `OUTC reg` | `61` | prints the register as a character | |
+| `IN reg` | `62` | reads one character of input. See [Input](#input) | Z N, C = end of input |
 
 After `CMP x, y`: `Z` means x = y, and `C` means x < y.
 
@@ -142,6 +154,7 @@ After `CMP x, y`: `Z` means x = y, and `C` means x < y.
 | [`countdown.asm`](examples/countdown.asm) | a simple loop |
 | [`fibonacci.asm`](examples/fibonacci.asm) | using the carry flag to stop before a number gets too big |
 | [`multiply.asm`](examples/multiply.asm) | a subroutine with `CALL` and `RET` |
+| [`greet.asm`](examples/greet.asm) | reading a line of input with `IN` and keeping it in memory |
 
 ## Code
 
