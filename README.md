@@ -1,6 +1,11 @@
 # cpu8
 
+[![Build](https://github.com/Supernova1029/cpu8/actions/workflows/build.yml/badge.svg)](https://github.com/Supernova1029/cpu8/actions/workflows/build.yml)
+[![MIT license](https://img.shields.io/github/license/Supernova1029/cpu8)](LICENSE)
+
 A small 8-bit CPU, made up from scratch, with an assembler and a step-by-step debugger for the terminal. Written in Java.
+
+It is a way to see how a computer works at the lowest level: write a few lines of assembly, then watch the registers and memory change one instruction at a time. This program counts down from 10:
 
 ```asm
         MOV A, #10
@@ -14,6 +19,8 @@ loop:   OUT A               ; print A as a number
         HLT
 ```
 
+Running it prints the numbers, then the state of the CPU at the end:
+
 ```
 $ java -jar target/cpu8.jar run examples/countdown.asm
 10 9 8 7 6 5 4 3 2 1
@@ -24,12 +31,18 @@ A=00 B=00 C=0A D=00  SP=FF  flags: Z c n
 
 ## Run it
 
-You need a JDK (17 or newer) and [Maven](https://maven.apache.org).
+You need a JDK, version 17 or newer ([Adoptium](https://adoptium.net) has a free one), and [Maven](https://maven.apache.org/install.html). Check that both work with `java -version` and `mvn -version`.
 
 ```
+git clone https://github.com/Supernova1029/cpu8.git
+cd cpu8
 mvn package
 java -jar target/cpu8.jar run examples/hello.asm
 ```
+
+`mvn package` builds the program once. After that, only the `java` line is needed. To run your own program, give it the path of your `.asm` file.
+
+In the rest of this page, `cpu8` is short for `java -jar target/cpu8.jar`.
 
 | Command | What it does |
 |---|---|
