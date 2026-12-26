@@ -14,12 +14,20 @@ package cpu8;
  */
 public final class Cpu {
 
+    /** Where IN gets its characters from. */
+    @FunctionalInterface
+    public interface Input {
+        /** The next byte, from 0 to 255, or -1 when there is no more input. */
+        int read();
+    }
+
     public static final int MEMORY_SIZE = 256;
     public static final String[] REGISTER_NAMES = {"A", "B", "C", "D"};
 
     private final int[] memory = new int[MEMORY_SIZE];
     private final int[] registers = new int[REGISTER_NAMES.length];
     private final StringBuilder output = new StringBuilder();
+    private Input input = () -> -1;
     private int pc;
     private int sp;
     private boolean zero, carry, negative, halted;
@@ -36,6 +44,17 @@ public final class Cpu {
         }
         reset();
         for (int i = 0; i < program.length; i++) memory[i] = program[i] & 0xFF;
+    }
+
+    /** Sets where IN reads from. It is kept by load and reset. With none, IN always finds the end of the input. */
+    public void setInput(Input input) {
+        this.input = input;
+    }
+
+    /** Lets IN read the characters of this text, one by one. */
+    public void setInput(String text) {
+        int[] next = {0};
+        setInput(() -> next[0] < text.length() ? text.charAt(next[0]++) & 0xFF : -1);
     }
 
     public void reset() {
@@ -133,6 +152,11 @@ public final class Cpu {
 
             case OUT -> output.append(registers[a[0]]);
             case OUTC -> output.append((char) registers[a[0]]);
+            case IN -> {
+                int value = input.read();
+                carry = value < 0; // C set means the input has ended, and the register gets 0
+                registers[a[0]] = setZeroAndNegative(value < 0 ? 0 : value & 0xFF);
+            }
         }
     }
 

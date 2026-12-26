@@ -52,7 +52,8 @@ public enum Op {
     RET(0x53, "RET"),
 
     OUT(0x60, "OUT", REG),
-    OUTC(0x61, "OUTC", REG);
+    OUTC(0x61, "OUTC", REG),
+    IN(0x62, "IN", REG);
 
     private static final Op[] BY_CODE = new Op[256];
 

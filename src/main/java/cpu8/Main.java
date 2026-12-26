@@ -2,8 +2,10 @@ package cpu8;
 
 import java.io.BufferedReader;
 import java.io.IOException;
+import java.io.InputStream;
 import java.io.InputStreamReader;
 import java.io.PrintStream;
+import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.NoSuchFileException;
@@ -39,7 +41,7 @@ public final class Main {
         try {
             Program program = Assembler.assemble(Files.readString(Path.of(args[1]), StandardCharsets.UTF_8));
             switch (args[0]) {
-                case "run" -> main.run(program);
+                case "run" -> main.run(program, System.in);
                 case "step" -> main.step(program, new BufferedReader(new InputStreamReader(System.in)));
                 case "asm" -> main.listing(program);
                 default -> {
@@ -58,18 +60,47 @@ public final class Main {
 
     /* ---------------- run ---------------- */
 
-    private void run(Program program) {
+    /** Runs the program. IN reads from {@code in}, so input can be typed or piped in. */
+    void run(Program program, InputStream in) {
         Cpu cpu = new Cpu();
         cpu.load(program.code());
+        int[] shown = {0}; // how much of the output is already printed
+        cpu.setInput(() -> {
+            // print what the program wrote so far, so a question appears before it waits for the answer
+            shown[0] = printNewOutput(cpu, shown[0], "");
+            return readByte(in);
+        });
         boolean halted = cpu.run(MAX_STEPS);
 
         String output = cpu.output();
-        out.print(output);
+        out.print(output.substring(shown[0]));
         if (!output.isEmpty() && !output.endsWith("\n")) out.println();
         out.println("----");
         if (halted) out.println("Halted after " + cpu.steps() + " instructions.");
         else out.println("Stopped after " + MAX_STEPS + " instructions without reaching HLT. Is there an endless loop?");
         out.println(cpu.describe());
+    }
+
+    /** The next byte of the input, or -1 at its end. Skips '\r', so Windows line ends read as '\n'. */
+    private static int readByte(InputStream in) {
+        try {
+            int b;
+            do b = in.read(); while (b == '\r');
+            return b;
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+    }
+
+    /** Prints the output the CPU has made since {@code shown}, and returns the new amount shown. */
+    private int printNewOutput(Cpu cpu, int shown, String prefix) {
+        String output = cpu.output();
+        if (output.length() > shown) {
+            String text = output.substring(shown);
+            out.print(prefix.isEmpty() ? text : prefix + text.replace("\n", "\\n") + "\n");
+            out.flush();
+        }
+        return output.length();
     }
 
     /* ---------------- step ---------------- */
@@ -82,8 +113,26 @@ public final class Main {
         out.println();
         out.println(cpu.describe());
 
+        int[] shown = {0}; // how much of the output is already printed
+        // When IN needs a character, ask for a line of input. An empty line or the end of the commands ends the input.
+        StringBuilder typed = new StringBuilder();
+        boolean[] ended = {false};
+        cpu.setInput(() -> {
+            if (typed.isEmpty() && !ended[0]) {
+                shown[0] = printNewOutput(cpu, shown[0], "output: ");
+                out.print("The program reads input. Type a line (an empty line ends the input): ");
+                out.flush();
+                String line = readLine(in);
+                if (line == null || line.isEmpty()) ended[0] = true;
+                else typed.append(line).append('\n');
+            }
+            if (typed.isEmpty()) return -1;
+            char c = typed.charAt(0);
+            typed.deleteCharAt(0);
+            return c & 0xFF;
+        });
+
         Set<Integer> breakpoints = new TreeSet<>();
-        int shown = 0; // how much of the output is already printed
         while (!cpu.halted()) {
             out.print(String.format("%02X  %-22s %s  > ", cpu.pc(),
                     Disassembler.instructionAt(cpu::memory, cpu.pc()), sourceOf(program, cpu.pc())));
@@ -106,14 +155,18 @@ public final class Main {
                 }
                 default -> cpu.step();
             }
-            String output = cpu.output();
-            if (output.length() > shown) {
-                out.println("output: " + output.substring(shown).replace("\n", "\\n"));
-                shown = output.length();
-            }
+            shown[0] = printNewOutput(cpu, shown[0], "output: ");
             out.println(cpu.describe());
         }
         out.println("Halted after " + cpu.steps() + " instructions.");
+    }
+
+    private static String readLine(BufferedReader in) {
+        try {
+            return in.readLine();
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
     }
 
     /** Runs at least one instruction, then stops at the next breakpoint or at HLT. */
